@@ -1,0 +1,31 @@
+name: PdfCraft Windows theme build
+on:
+  push:
+    branches: [fix/appearance-palettes]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+      AWS_LC_SYS_PREBUILT_NASM: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable
+      - run: cargo build --locked --release -p pdfcraft
+      - name: Check Windows executable
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath target/release/pdfcraft.exe -ArgumentList '--version' -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw "PdfCraft failed to start" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PdfCraft-Windows-x64
+          path: target/release/pdfcraft.exe
+          if-no-files-found: error
+      - run: cargo test --locked --release -p pdfcraft-ui-egui --lib appearance_keeps_independent_palettes_across_restart
