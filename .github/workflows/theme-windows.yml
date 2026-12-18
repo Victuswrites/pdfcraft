@@ -8,14 +8,14 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       CARGO_PROFILE_RELEASE_LTO: "false"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-      CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
       AWS_LC_SYS_PREBUILT_NASM: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: rustup update stable
       - run: cargo build --locked --release -p pdfcraft
       - name: Check Windows executable
@@ -23,9 +23,21 @@ jobs:
         run: |
           $app = Start-Process -FilePath target/release/pdfcraft.exe -ArgumentList '--version' -Wait -PassThru
           if ($app.ExitCode -ne 0) { throw "PdfCraft failed to start" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: PdfCraft-Windows-x64
           path: target/release/pdfcraft.exe
           if-no-files-found: error
       - run: cargo test --locked --release -p pdfcraft-ui-egui --lib appearance_keeps_independent_palettes_across_restart
+  notify:
+    needs: windows
+    if: github.repository == 'Victuswrites/pdfcraft' && github.ref == 'refs/heads/fix/appearance-palettes'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Notify the fork owner on GitHub after successful checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -f body="@Victuswrites The Windows build and theme regression test passed. [Download PdfCraft-Windows-x64 from the run artifacts]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
