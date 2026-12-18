@@ -365,6 +365,7 @@ pub struct PdfCraftApp {
     pub(crate) hotbar: hotbar::Hotbar,
     /// Preferences ▸ Appearance: light, dark, or as the system says.
     pub theme_preference: craft::theme::ModeChoice,
+    pub(crate) themes: craft::theme::ThemePair,
     /// The suite the Appearance page reads its themes from: an in-memory one, as PdfCraft keeps
     /// its own appearance in its settings rather than in the suite's shared selection.
     pub(crate) suite: craft::theme_store::SuiteClient,

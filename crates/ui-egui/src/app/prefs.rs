@@ -89,6 +89,8 @@ impl PdfCraftApp {
     /// in-memory suite's themes.
     pub(crate) fn suite_view(&self) -> craft::theme_store::SuiteView {
         let mut view = self.suite.view();
+        view.shown.theme_light = Some(self.themes.light.clone());
+        view.shown.theme_dark = Some(self.themes.dark.clone());
         view.shown.mode = Some(self.theme_preference);
         view.shown.motion = Some(self.animation_effects);
         view
@@ -96,6 +98,12 @@ impl PdfCraftApp {
 
     /// Applies what the Appearance page changed to the app's own settings.
     pub(crate) fn apply_selection(&mut self, change: craft::theme_store::SelectionChange) {
+        if let Some(light) = change.theme_light {
+            self.themes.light = light;
+        }
+        if let Some(dark) = change.theme_dark {
+            self.themes.dark = dark;
+        }
         if let Some(mode) = change.mode {
             self.set_theme_preference(mode);
         }
@@ -156,6 +164,7 @@ impl PdfCraftApp {
             pinned_folders_collapsed: json_text(&self.pinned.collapsed),
             pinned_tools: Some(self.pinned_tools.clone()),
             theme: Some(self.theme_preference),
+            themes: Some(self.themes.clone()),
             scroll_speed: Some(self.scroll_speed),
             invert_middle_drag: Some(self.invert_middle_drag),
             animation_effects: Some(self.animation_effects),
@@ -395,6 +404,9 @@ impl PdfCraftApp {
         }
         if let Some(preference) = s.theme {
             self.set_theme_preference(preference);
+        }
+        if let Some(themes) = &s.themes {
+            self.themes = themes.clone();
         }
         if let Some(speed) = s.scroll_speed {
             self.scroll_speed = speed;
@@ -680,5 +692,38 @@ impl PdfCraftApp {
             let certs = pems.iter().filter_map(|p| pdfcraft_engine::sign::x509::load_certificates(p.as_bytes()).ok()).flatten().collect();
             self.apply_trusted_certificates(certs);
         }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
+fn appearance_keeps_independent_palettes_across_restart() {
+    use craft::theme::ThemeId;
+    use craft::theme_store::SelectionChange;
+
+    let ctx = egui::Context::default();
+    let mut app = PdfCraftApp::for_unit_tests();
+    let light = ThemeId::suite_default();
+    let dark = craft::theme::builtins()
+        .iter()
+        .find(|theme| {
+            theme.id != light
+                && theme.id.as_str() != "craft.graphite"
+                && theme.variants.mode_for(craft::theme::Mode::Dark) == craft::theme::Mode::Dark
+        })
+        .unwrap()
+        .id
+        .clone();
+    app.apply_selection(SelectionChange::theme_dark(dark.clone()));
+    app.apply_selection(SelectionChange::theme_light(light.clone()));
+    let saved = serde_json::to_string(&app.settings_snapshot()).unwrap();
+    let mut restored = PdfCraftApp::for_unit_tests();
+    restored.apply_settings(&serde_json::from_str(&saved).unwrap());
+    let shown = restored.suite_view().shown;
+    assert_eq!(shown.theme_light.as_ref(), Some(&light));
+    assert_eq!(shown.theme_dark.as_ref(), Some(&dark));
+    for (mode, expected) in [(ModeChoice::Dark, &dark), (ModeChoice::Light, &light)] {
+        restored.set_theme_preference(mode);
+        assert_eq!(restored.root_env(&ctx).theme_id(), expected);
     }
 }
